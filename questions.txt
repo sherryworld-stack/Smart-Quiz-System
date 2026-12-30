@@ -1,0 +1,11 @@
+# Format: question|option A|option B|option C|option D|correct letter
+Which language is commonly used for AI development?|HTML|Python|CSS|XML|B
+Which keyword defines a function in C++?|function|define|void|func|C
+Which file mode appends data to a file in C++?|ios::in|ios::out|ios::app|ios::trunc|C
+Which header is used for file handling in C++?|<iostream>|<fstream>|<string>|<cmath>|B
+Which data structure stores elements in sequence in this program?|vector|ifstream|ofstream|char|A
+What does GUI stand for?|General User Internet|Graphical User Interface|Global Utility Input|Graphic Universal Index|B
+Which loop is used to repeat code while a condition is true?|if|switch|while|return|C
+Which object is used to read a file in C++?|ofstream|ifstream|ostream|cin|B
+Which statement skips the current loop iteration?|stop|skip|continue|exit|C
+Which operator compares two values for equality in C++?|=|==|!=|<=|B
