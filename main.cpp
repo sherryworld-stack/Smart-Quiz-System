@@ -1,241 +1,292 @@
+#include <cctype>
+#include <ctime>
 #include <iostream>
-#include <fstream>
 #include <sstream>
 #include <string>
 #include <vector>
-#include <limits>
-#include <iomanip>
-#include <ctime>
+
+#include "FileManager.h"
+#include "Leaderboard.h"
+#include "Question.h"
+#include "QuestionBank.h"
+#include "QuizEngine.h"
+#include "UserManager.h"
 
 using namespace std;
 
-struct Question {
-    string text;
-    vector<string> options;
-    char correctAnswer;
-};
-
-const string QUESTIONS_FILE = "questions.txt";
-const string RESULTS_FILE = "results.txt";
-
-vector<string> splitLine(const string& line, char delimiter) {
-    vector<string> parts;
-    string part;
-    stringstream stream(line);
-
-    while (getline(stream, part, delimiter)) {
-        parts.push_back(part);
+static string trimStr(const string& s) {
+    size_t start = s.find_first_not_of(" \t\r\n");
+    if (start == string::npos) {
+        return "";
     }
-    return parts;
+    size_t end = s.find_last_not_of(" \t\r\n");
+    return s.substr(start, end - start + 1);
 }
 
-vector<Question> loadQuestions() {
-    vector<Question> questions;
-    ifstream file(QUESTIONS_FILE);
-
-    if (!file.is_open()) {
-        cout << "\nError: Could not open " << QUESTIONS_FILE << ".\n";
-        cout << "Make sure it is in the same folder as the program.\n";
-        return questions;
-    }
-
-    string line;
-    int lineNumber = 0;
-
-    while (getline(file, line)) {
-        ++lineNumber;
-
-        if (line.empty() || line[0] == '#') {
-            continue;
+static string readNonEmptyLine(const string& prompt) {
+    while (true) {
+        cout << prompt;
+        string line;
+        if (!getline(cin, line)) {
+            return "";
         }
-
-        vector<string> parts = splitLine(line, '|');
-        if (parts.size() != 6 || parts[5].empty()) {
-            cout << "Skipping invalid question at line " << lineNumber << ".\n";
-            continue;
-        }
-
-        char answer = parts[5][0];
-        if (answer >= 'a' && answer <= 'z') {
-            answer = static_cast<char>(answer - 'a' + 'A');
-        }
-
-        if (answer < 'A' || answer > 'D') {
-            cout << "Skipping question with invalid answer at line "
-                 << lineNumber << ".\n";
-            continue;
-        }
-
-        Question q;
-        q.text = parts[0];
-        q.options = {parts[1], parts[2], parts[3], parts[4]};
-        q.correctAnswer = answer;
-        questions.push_back(q);
-    }
-
-    file.close();
-    return questions;
-}
-
-string getTimestamp() {
-    time_t now = time(nullptr);
-    tm* localTime = localtime(&now);
-    if (localTime == nullptr) {
-        return "Unknown time";
-    }
-
-    stringstream output;
-    output << put_time(localTime, "%Y-%m-%d %H:%M:%S");
-    return output.str();
-}
-
-string cleanName(string name) {
-    for (char& ch : name) {
-        if (ch == '|') {
-            ch = ' ';
-        }
-    }
-    return name;
-}
-
-void saveResult(const string& studentName, int score, int total) {
-    ofstream file(RESULTS_FILE, ios::app);
-
-    if (!file.is_open()) {
-        cout << "\nWarning: Could not save the result to "
-             << RESULTS_FILE << ".\n";
-        return;
-    }
-
-    file << getTimestamp() << " | "
-         << cleanName(studentName) << " | "
-         << score << "/" << total << '\n';
-
-    file.close();
-    cout << "Your result has been saved in " << RESULTS_FILE << ".\n";
-}
-
-void startQuiz() {
-    vector<Question> questions = loadQuestions();
-
-    if (questions.empty()) {
-        cout << "\nNo valid questions found. Add questions to "
-             << QUESTIONS_FILE << " first.\n";
-        return;
-    }
-
-    string studentName;
-    cout << "\nEnter your name: ";
-    getline(cin, studentName);
-
-    if (studentName.find_first_not_of(" \t\r\n") == string::npos) {
-        cout << "Name cannot be empty. Quiz cancelled.\n";
-        return;
-    }
-
-    int score = 0;
-    cout << "\n========================================\n";
-    cout << "             QUIZ STARTED\n";
-    cout << "========================================\n";
-
-    for (size_t i = 0; i < questions.size(); ++i) {
-        cout << "\nQuestion " << (i + 1) << " of " << questions.size() << '\n';
-        cout << questions[i].text << "\n";
-
-        for (size_t j = 0; j < questions[i].options.size(); ++j) {
-            cout << static_cast<char>('A' + j) << ". "
-                 << questions[i].options[j] << '\n';
-        }
-
-        char choice;
-        while (true) {
-            cout << "Your answer (A/B/C/D): ";
-            string input;
-            getline(cin, input);
-
-            if (input.size() == 1) {
-                choice = input[0];
-                if (choice >= 'a' && choice <= 'z') {
-                    choice = static_cast<char>(choice - 'a' + 'A');
-                }
-                if (choice >= 'A' && choice <= 'D') {
-                    break;
-                }
-            }
-            cout << "Invalid choice. Please enter A, B, C, or D.\n";
-        }
-
-        if (choice == questions[i].correctAnswer) {
-            cout << "Correct!\n";
-            ++score;
-        } else {
-            cout << "Incorrect.\n";
-        }
-    }
-
-    double percentage = 100.0 * score / questions.size();
-
-    cout << "\n========================================\n";
-    cout << "               QUIZ RESULT\n";
-    cout << "========================================\n";
-    cout << "Student: " << studentName << '\n';
-    cout << "Score: " << score << " / " << questions.size() << '\n';
-    cout << fixed << setprecision(1);
-    cout << "Percentage: " << percentage << "%\n";
-    saveResult(studentName, score, static_cast<int>(questions.size()));
-}
-
-void viewResults() {
-    ifstream file(RESULTS_FILE);
-
-    cout << "\n========================================\n";
-    cout << "              SAVED RESULTS\n";
-    cout << "========================================\n";
-
-    if (!file.is_open()) {
-        cout << "No results file found yet. Complete a quiz first.\n";
-        return;
-    }
-
-    string line;
-    bool hasResults = false;
-
-    while (getline(file, line)) {
+        line = trimStr(line);
         if (!line.empty()) {
-            cout << line << '\n';
-            hasResults = true;
+            return line;
+        }
+        cout << "Invalid input. Field cannot be empty.\n";
+    }
+}
+
+static int readIntInRange(const string& prompt, int minVal, int maxVal) {
+    while (true) {
+        cout << prompt;
+        string line;
+        if (!getline(cin, line)) {
+            return minVal;
+        }
+        line = trimStr(line);
+        stringstream ss(line);
+        int value = 0;
+        char extra = '\0';
+        if ((ss >> value) && !(ss >> extra) && value >= minVal && value <= maxVal) {
+            return value;
+        }
+        cout << "Invalid input. Please enter a number between "
+             << minVal << " and " << maxVal << ".\n";
+    }
+}
+
+static char readYesNo(const string& prompt) {
+    while (true) {
+        cout << prompt;
+        string line;
+        if (!getline(cin, line)) {
+            return 'N';
+        }
+        line = trimStr(line);
+        if (line.size() == 1) {
+            char c = static_cast<char>(toupper(static_cast<unsigned char>(line[0])));
+            if (c == 'Y' || c == 'N') {
+                return c;
+            }
+        }
+        cout << "Invalid input. Enter Y or N.\n";
+    }
+}
+
+static char readOptionABCD(const string& prompt) {
+    while (true) {
+        cout << prompt;
+        string line;
+        if (!getline(cin, line)) {
+            return 'A';
+        }
+        line = trimStr(line);
+        if (line.size() == 1) {
+            char c = static_cast<char>(toupper(static_cast<unsigned char>(line[0])));
+            if (c == 'A' || c == 'B' || c == 'C' || c == 'D') {
+                return c;
+            }
+        }
+        cout << "Invalid input. Enter A, B, C, or D.\n";
+    }
+}
+
+static void runPlayerSession(User* user, QuestionBank& bank,
+                             Leaderboard& leaderboard, FileManager& files) {
+    bool loggedIn = true;
+    while (loggedIn) {
+        user->showMenu(); // Polymorphic call
+        int choice = readIntInRange("Select option (1-4): ", 1, 4);
+
+        if (choice == 1) {
+            vector<string> categories = bank.getCategories();
+            if (categories.empty()) {
+                cout << "No questions available yet. Contact Admin.\n";
+                continue;
+            }
+
+            cout << "\nSelect Category:\n";
+            cout << "0. All\n";
+            for (size_t i = 0; i < categories.size(); i++) {
+                cout << (i + 1) << ". " << categories[i] << "\n";
+            }
+            int catChoice = readIntInRange("Choice: ", 0, static_cast<int>(categories.size()));
+            string selectedCat = (catChoice == 0) ? "All" : categories[catChoice - 1];
+
+            cout << "\nSelect Difficulty:\n";
+            cout << "0. All\n1. Easy\n2. Medium\n3. Hard\n";
+            int diffChoice = readIntInRange("Choice: ", 0, 3);
+            string selectedDiff = "All";
+            if (diffChoice == 1) selectedDiff = "Easy";
+            else if (diffChoice == 2) selectedDiff = "Medium";
+            else if (diffChoice == 3) selectedDiff = "Hard";
+
+            vector<Question> selected = bank.getQuestions(selectedCat, selectedDiff);
+            if (selected.empty()) {
+                cout << "\nNo questions found for " << selectedCat
+                     << " / " << selectedDiff << ". Try another filter.\n";
+                continue;
+            }
+
+            cout << "\nStarting quiz with " << selected.size()
+                 << " question(s) [" << selectedCat << " | " << selectedDiff << "]...\n";
+
+            QuizEngine engine;
+            engine.loadQuestions(selected);
+
+            time_t startTime = time(nullptr);
+            while (engine.hasNextQuestion()) {
+                engine.askNextQuestion();
+            }
+            time_t endTime = time(nullptr);
+            double elapsed = difftime(endTime, startTime);
+
+            engine.showResult();
+            cout << "Time Taken      : " << static_cast<int>(elapsed) << " second(s)\n";
+
+            leaderboard.addScore(user->getUsername(), engine.getScore(),
+                                 selectedCat, selectedDiff);
+            files.saveScores(leaderboard);
+            cout << "Score saved to leaderboard!\n";
+
+            if (readYesNo("\nReview your answers using Stack (LIFO)? (Y/N): ") == 'Y') {
+                engine.reviewAnswers();
+            }
+        } else if (choice == 2) {
+            leaderboard.displayTop10();
+        } else if (choice == 3) {
+            string target = readNonEmptyLine("Enter player username to search: ");
+            leaderboard.searchPlayer(target);
+        } else {
+            loggedIn = false;
+            cout << "Logged out.\n";
         }
     }
+}
 
-    if (!hasResults) {
-        cout << "No results saved yet.\n";
+static void runAdminSession(User* user, QuestionBank& bank,
+                            Leaderboard& leaderboard, FileManager& files) {
+    bool loggedIn = true;
+    while (loggedIn) {
+        user->showMenu(); // Polymorphic call
+        int choice = readIntInRange("Select option (1-7): ", 1, 7);
+
+        if (choice == 1) {
+            bank.displayAll();
+        } else if (choice == 2) {
+            int id = readIntInRange("Enter unique Question ID (1-9999): ", 1, 9999);
+            if (bank.search(id) != nullptr) {
+                cout << "Error: Question ID " << id << " already exists in BST.\n";
+                continue;
+            }
+            string cat = readNonEmptyLine("Category (e.g. DSA, OOP, C++): ");
+            string diff = readNonEmptyLine("Difficulty (Easy/Medium/Hard): ");
+            string text = readNonEmptyLine("Question text: ");
+            string opts[4];
+            opts[0] = readNonEmptyLine("Option A: ");
+            opts[1] = readNonEmptyLine("Option B: ");
+            opts[2] = readNonEmptyLine("Option C: ");
+            opts[3] = readNonEmptyLine("Option D: ");
+            char correct = readOptionABCD("Correct Option (A-D): ");
+
+            if (bank.insert(Question(id, cat, diff, text, opts, correct))) {
+                files.saveQuestions(bank);
+                cout << "Question added to BST and saved to questions.txt.\n";
+            } else {
+                cout << "Failed to insert question.\n";
+            }
+        } else if (choice == 3) {
+            int id = readIntInRange("Enter Question ID to delete (1-9999): ", 1, 9999);
+            if (bank.remove(id)) {
+                files.saveQuestions(bank);
+                cout << "Question ID " << id << " deleted from BST and file updated.\n";
+            } else {
+                cout << "Question ID " << id << " not found.\n";
+            }
+        } else if (choice == 4) {
+            int id = readIntInRange("Enter Question ID to search (1-9999): ", 1, 9999);
+            Question* q = bank.search(id);
+            if (q == nullptr) {
+                cout << "Question ID " << id << " not found.\n";
+            } else {
+                cout << "\n--- Question Found ---\n";
+                q->display();
+                cout << "Correct Option: " << q->getCorrectOption() << "\n";
+            }
+        } else if (choice == 5) {
+            leaderboard.displayTop10();
+        } else if (choice == 6) {
+            string target = readNonEmptyLine("Enter player username to search: ");
+            leaderboard.searchPlayer(target);
+        } else {
+            loggedIn = false;
+            cout << "Admin logged out.\n";
+        }
     }
-
-    file.close();
 }
 
 int main() {
-    while (true) {
-        cout << "\n========================================\n";
-        cout << "          SMART QUIZ SYSTEM\n";
-        cout << "========================================\n";
-        cout << "1. Start Quiz\n";
-        cout << "2. View Saved Results\n";
-        cout << "3. Exit\n";
-        cout << "Choose an option (1-3): ";
+    QuestionBank bank;
+    UserManager users;
+    Leaderboard leaderboard;
+    FileManager files;
 
-        string input;
-        getline(cin, input);
+    // Load persistent data from pipe-separated files (auto-seeds defaults on first run)
+    files.loadQuestions(bank);
+    files.loadUsers(users);
+    files.loadScores(leaderboard);
 
-        if (input == "1") {
-            startQuiz();
-        } else if (input == "2") {
-            viewResults();
-        } else if (input == "3") {
-            cout << "Thank you for using Smart Quiz System!\n";
-            break;
+    cout << "==============================================\n";
+    cout << "       SMART QUIZ SYSTEM (DSA Lab P2)         \n";
+    cout << "   SZABIST-ISB | Dept. of Robotics & AI       \n";
+    cout << "==============================================\n";
+    cout << "Loaded " << bank.size() << " question(s) into BST.\n";
+ 
+   
+    bool running = true;
+    while (running) {
+        cout << "\n=============== MAIN MENU ===============\n";
+        cout << "1. Login\n";
+        cout << "2. Register New Player\n";
+        cout << "3. View Top 10 Leaderboard\n";
+        cout << "4. Exit\n";
+        cout << "=========================================\n";
+
+        int choice = readIntInRange("Select option (1-4): ", 1, 4);
+
+        if (choice == 1) {
+            string username = readNonEmptyLine("Username: ");
+            string password = readNonEmptyLine("Password: ");
+            User* currentUser = users.login(username, password);
+            if (currentUser == nullptr) {
+                cout << "Invalid username or password.\n";
+                continue;
+            }
+            if (currentUser->getRole() == "ADMIN") {
+                runAdminSession(currentUser, bank, leaderboard, files);
+            } else {
+                runPlayerSession(currentUser, bank, leaderboard, files);
+            }
+            delete currentUser;
+        } else if (choice == 2) {
+            string username = readNonEmptyLine("Choose Username: ");
+            string password = readNonEmptyLine("Choose Password: ");
+            if (users.registerPlayer(username, password)) {
+                files.saveUsers(users);
+                cout << "Account created successfully! You can now log in.\n";
+            } else {
+                cout << "Registration failed: username '" << username << "' already exists.\n";
+            }
+        } else if (choice == 3) {
+            leaderboard.displayTop10();
         } else {
-            cout << "Invalid menu option. Please choose 1, 2, or 3.\n";
+            files.saveQuestions(bank);
+            files.saveUsers(users);
+            files.saveScores(leaderboard);
+            running = false;
+            cout << "All data saved. Goodbye!\n";
         }
     }
 
